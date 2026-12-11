@@ -2,14 +2,14 @@ import userModel from "../models/user.models.js"
 
 
 
-module.exports.createUser = async ({firstname, lastname,email, password}) => {
-   if(!firstname || !email || !password){
+const createUser = async ({fullName,email, password}) => {
+   if(!fullName.firstname || !email || !password){
     throw new Error('All fields are required')
    }
    const user = userModel.create({
     fullName: {
-        firstname,
-        lastname
+        firstname: fullName.firstname,
+        lastname: fullName.lastname
     },
     email,
     password
@@ -18,6 +18,5 @@ module.exports.createUser = async ({firstname, lastname,email, password}) => {
 
 }
 
-
-
+export default { createUser }
 
