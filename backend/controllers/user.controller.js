@@ -1,6 +1,7 @@
 import userModel from "../models/user.models.js"
 import userService from "../services/user.services.js"
 import { validationResult } from "express-validator"
+import blacklistModel from "../models/blacklist.Model.js"
 
 const userController = {
     registerUser: async (req, res, next) => {
@@ -27,7 +28,62 @@ const userController = {
         } catch (error) {
             return next(error);
         }
+    },
+    
+    loginUser: async (req, res, next) => {
+        try {
+            const errors = validationResult(req);
+            if (!errors.isEmpty()) {
+                return res.status(400).json({ errors: errors.array() });
+            }
+
+            const { email, password } = req.body;
+            const { user, token } = await userService.loginUser({ 
+                email, password });
+
+            res.cookie('token', token, {
+                httpOnly: true,
+                secure: process.env.NODE_ENV === 'production'
+            });
+            return res.status(200).json({ message: 'User logged in successfully', token, user });
+        } catch (error) {
+            return next(error);
+        }
+    },
+
+    getUserProfile: async (req, res, next) => {
+        try {
+            const userId = req.user._id;
+            const user = await userModel.findById(userId).select('-password');
+            if (!user) {
+                return res.status(404).json({ message: 'User not found' });
+            }
+            return res.status(200).json({ user });
+        } catch (error) {
+            return next(error);
+        }
+    },
+
+    logoutUser: async (req, res, next) => {
+        try {
+            res.clearCookie('token');
+            const token = req.cookies.token || req.headers.authorization?.split(' ')[1];
+            await blacklistModel.create({ token });
+
+            return res.status(200).json({ message: 'Logged out successfully' });
+        } catch (error) {
+            return next(error);
+        }
     }
-}
+
+
+
+
+
+
+
+
+    
+};
 
 export default userController

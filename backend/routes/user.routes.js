@@ -3,7 +3,9 @@ import express from "express"
 const router = express.Router()
 import {body} from "express-validator"
 import userController from "../controllers/user.controller.js"
+import authMiddleware from "../middlewares/auth.middleware.js"
 
+router.get('/profile', authMiddleware, userController.getUserProfile)
 
 
 router.post('/register',[
@@ -13,6 +15,14 @@ router.post('/register',[
     body('fullName.lastname')
 ], userController.registerUser)
 
+router.post('/login',[
+    body('email').isEmail().withMessage('Invalid email address'),
+    body('password').isLength({ min: 6 }).withMessage('Password must be at least 6 characters long')
+], userController.loginUser)
+
+router.get('/profile', authMiddleware, userController.getUserProfile)
+
+router.post('/logout', authMiddleware, userController.logoutUser)
 
 
 export default router
