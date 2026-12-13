@@ -26,8 +26,7 @@ const userSchema = new mongoose.Schema(
     password: {
         type: String,
         required: true,
-        select: false,
-        match: [/^(?=.*[A-Za-z])(?=.*\d)[A-Za-z\d]{6,}$/, 'Password must be at least 6 characters long and contain at least one letter and one number'] 
+        select: false
     },
     socketId: {
         type: String

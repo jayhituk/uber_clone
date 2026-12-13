@@ -31,9 +31,9 @@ committed to source control.
 | `POST` | `/users/logout` | Yes | Revoke the presented JWT and clear the cookie. |
 | `GET` | `/users/profile` | Yes | Return the authenticated user's profile. |
 | `POST` | `/captains/register` | No | Register a captain and vehicle, and issue a JWT. |
-
-The profile route is registered twice in the router with the same middleware
-and handler; it behaves as one endpoint.
+| `POST` | `/captains/login` | No | Validate captain credentials and issue a JWT. |
+| `GET` | `/captains/profile` | Yes | Return the authenticated captain's profile. |
+| `POST` | `/captains/logout` | Yes | Revoke the presented captain JWT. |
 
 ## Authentication
 
@@ -42,17 +42,29 @@ Protected endpoints accept the JWT in either of these forms:
 - The `token` cookie set by login.
 - An `Authorization: Bearer <JWT>` request header.
 
-Tokens expire after one hour. Logout adds the token to the blacklist; a
-blacklisted token is rejected even if it has not expired. The blacklist entry
-expires after one hour.
+If both are supplied, a non-empty `token` cookie takes precedence over the
+Bearer token. The Bearer scheme is case-insensitive. The middleware trims
+whitespace and removes matching single or double quotes surrounding the token.
 
-Registration returns a token in the response body but does not set the
+User tokens expire after one hour; captain tokens expire after 12 hours.
+For protected requests, the middleware checks the token against the blacklist
+before verifying its signature and expiry with `JWT_SECRET`. Missing,
+blacklisted, invalid, or expired tokens are rejected with HTTP `401`.
+Blacklist entries are configured to expire after 12 hours.
+
+The user middleware attaches the account to `req.user`. Captain authentication
+attaches the account to `req.captain` and the normalized token to
+`req.authToken`; it also rejects tokens that do not identify an existing
+captain. Database errors are passed to Express's error handler.
+
+User registration returns a token in the response body but does not set the
 authentication cookie. Use the Bearer header with that token, or log in to
 receive the cookie.
 
-Captain registration also returns its JWT in the response body without
-setting a cookie. Captain tokens expire after 12 hours. No captain login,
-logout, or profile routes are currently registered.
+Captain registration and login return a JWT in the response body and do not
+set a cookie. Send the token as `Authorization: Bearer <JWT>` to captain
+profile and logout endpoints. Captain authentication also accepts the `token`
+cookie if a client supplies one.
 
 ## Health
 
@@ -85,7 +97,7 @@ Send a JSON object with the following fields:
 | `fullName.firstname` | Yes | At least 3 characters. |
 | `fullName.lastname` | No | If supplied, at least 4 characters according to the user model. |
 | `email` | Yes | Must be a valid email address and must be unique. |
-| `password` | Yes | At least 6 characters. The server stores a bcrypt hash, not the plain-text password. |
+| `password` | Yes | At least 6 alphanumeric characters, including one letter and one number. The server stores a bcrypt hash, not the plain-text password. |
 
 Example:
 
@@ -96,7 +108,7 @@ Example:
     "lastname": "Morgan"
   },
   "email": "taylor.morgan@example.com",
-  "password": "example-password"
+  "password": "examplePassword123"
 }
 ```
 
@@ -111,7 +123,7 @@ curl -X POST http://localhost:3000/users/register \
       "lastname": "Morgan"
     },
     "email": "taylor.morgan@example.com",
-    "password": "example-password"
+    "password": "examplePassword123"
   }'
 ```
 
@@ -184,7 +196,7 @@ HTTP-only cookie. The token is also included in the JSON response.
 ```json
 {
   "email": "taylor.morgan@example.com",
-  "password": "example-password"
+  "password": "examplePassword123"
 }
 ```
 
@@ -196,7 +208,7 @@ curl -i -X POST http://localhost:3000/users/login \
   -H "Content-Type: application/json" \
   -d '{
     "email": "taylor.morgan@example.com",
-    "password": "example-password"
+    "password": "examplePassword123"
   }'
 ```
 
@@ -447,3 +459,170 @@ Password values are hidden in validation errors.
 
 Unexpected database or server errors are passed to Express's default error
 handler; the application does not currently define a custom error response.
+
+## Log in a captain
+
+Validates captain credentials and returns a 12-hour JWT. The token is returned
+in the JSON body; login does not set a cookie.
+
+| Property | Value |
+| --- | --- |
+| Method | `POST` |
+| Endpoint | `/captains/login` |
+| Default local URL | `http://localhost:3000/captains/login` |
+| Content type | `application/json` |
+
+### Request body
+
+Send the captain's registered `email` and `password`. Email must use one of
+the allowed domains listed under [Register a captain](#register-a-captain).
+The password must be at least 6 characters and contain a letter and a number.
+
+```json
+{
+  "email": "captains@gmail.com",
+  "password": "captains@123"
+}
+```
+
+### Example request
+
+```bash
+curl -i -X POST http://localhost:3000/captains/login \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "captains@gmail.com",
+    "password": "captains@123"
+  }'
+```
+
+### Responses
+
+#### `200 OK`
+
+```json
+{
+  "message": "Captain logged in successfully",
+  "token": "<12-hour JWT>",
+  "captain": {
+    "_id": "<captain-id>",
+    "fullName": {
+      "firstname": "Casey",
+      "lastname": "cap"
+    },
+    "email": "captains@gmail.com",
+    "status": "inactive",
+    "vehicle": {
+      "color": "blue",
+      "plateNumber": "ABC123",
+      "capacity": 4,
+      "vehicleType": "car"
+    },
+    "__v": 0
+  }
+}
+```
+
+The password hash is not included in the response.
+
+#### `400 Bad Request`
+
+Invalid request fields return an `errors` array. Unknown email addresses or
+incorrect passwords return:
+
+```json
+{
+  "message": "Invalid email or password"
+}
+```
+
+## Get captain profile
+
+Returns the profile belonging to the captain identified by a valid JWT.
+
+| Property | Value |
+| --- | --- |
+| Method | `GET` |
+| Endpoint | `/captains/profile` |
+| Default local URL | `http://localhost:3000/captains/profile` |
+| Authentication | `token` cookie or `Authorization: Bearer <JWT>` |
+
+### Example request
+
+```bash
+curl -i http://localhost:3000/captains/profile \
+  -H "Authorization: Bearer <JWT>"
+```
+
+### Responses
+
+#### `200 OK`
+
+The captain object excludes the password:
+
+```json
+{
+  "message": "Captain profile retrieved successfully",
+  "captain": {
+    "_id": "<captain-id>",
+    "fullName": {
+      "firstname": "Casey",
+      "lastname": "cap"
+    },
+    "email": "captains@gmail.com",
+    "status": "inactive",
+    "vehicle": {
+      "color": "blue",
+      "plateNumber": "ABC123",
+      "capacity": 4,
+      "vehicleType": "car"
+    },
+    "__v": 0
+  }
+}
+```
+
+#### `401 Unauthorized`
+
+The token is missing, invalid, expired, revoked, or does not identify an
+existing captain. The response is:
+
+```json
+{
+  "message": "Access denied Captain not authenticated"
+}
+```
+
+## Log out a captain
+
+Revokes the JWT used for the request and clears the `token` cookie. A valid
+captain JWT is required.
+
+| Property | Value |
+| --- | --- |
+| Method | `POST` |
+| Endpoint | `/captains/logout` |
+| Default local URL | `http://localhost:3000/captains/logout` |
+| Request body | None |
+| Authentication | `token` cookie or `Authorization: Bearer <JWT>` |
+
+### Example request
+
+```bash
+curl -i -X POST http://localhost:3000/captains/logout \
+  -H "Authorization: Bearer <JWT>"
+```
+
+### Responses
+
+#### `200 OK`
+
+```json
+{
+  "message": "Captain logged out successfully"
+}
+```
+
+#### `401 Unauthorized`
+
+The token is missing, invalid, expired, or already revoked.

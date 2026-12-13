@@ -12,8 +12,6 @@ app.use(cors())
 app.use(express.json())
 app.use(cookieParser())
 connectDB()
-const PORT = process.env.PORT || 3000
-
 
 
 

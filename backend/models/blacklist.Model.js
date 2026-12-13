@@ -9,7 +9,7 @@ const blackListTokenSchema = new mongoose.Schema({
     createdAt: {
         type: Date,
         default: Date.now,
-        expires: 3600 // Token will be removed from the blacklist after 1 hour
+        expires: 43200
     }
 })
 
