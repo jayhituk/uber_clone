@@ -30,6 +30,7 @@ committed to source control.
 | `POST` | `/users/login` | No | Validate credentials, issue a JWT, and set an HTTP-only cookie. |
 | `POST` | `/users/logout` | Yes | Revoke the presented JWT and clear the cookie. |
 | `GET` | `/users/profile` | Yes | Return the authenticated user's profile. |
+| `POST` | `/captains/register` | No | Register a captain and vehicle, and issue a JWT. |
 
 The profile route is registered twice in the router with the same middleware
 and handler; it behaves as one endpoint.
@@ -48,6 +49,10 @@ expires after one hour.
 Registration returns a token in the response body but does not set the
 authentication cookie. Use the Bearer header with that token, or log in to
 receive the cookie.
+
+Captain registration also returns its JWT in the response body without
+setting a cookie. Captain tokens expire after 12 hours. No captain login,
+logout, or profile routes are currently registered.
 
 ## Health
 
@@ -329,3 +334,116 @@ The token is missing, invalid, expired, or revoked. The response is:
   "message": "Access denied User not authenticated"
 }
 ```
+
+## Register a captain
+
+Creates a captain account and its vehicle record, hashes the password, and
+returns a 12-hour JWT. The token is returned in the JSON body; no cookie is
+set.
+
+| Property | Value |
+| --- | --- |
+| Method | `POST` |
+| Endpoint | `/captains/register` |
+| Default local URL | `http://localhost:3000/captains/register` |
+| Content type | `application/json` |
+
+### Request body
+
+| Field | Required | Rules |
+| --- | --- | --- |
+| `email` | Yes | Must be valid and use `@gmail.com`, `@icloud.com`, `@me.com`, or `@mac.com` (case-insensitive). |
+| `password` | Yes | At least 6 characters and contains at least one letter and one number. Special characters are allowed. |
+| `fullName.firstname` | Yes | At least 3 characters. |
+| `fullName.lastname` | No | If supplied, at least 3 characters. |
+| `vehicle.color` | Yes | At least 3 characters. |
+| `vehicle.plateNumber` | Yes | At least 3 characters. |
+| `vehicle.capacity` | Yes | Positive integer. |
+| `vehicle.vehicleType` | Yes | One of `car`, `bike`, `auto`, `bus`, or `truck`. |
+
+Example:
+
+```json
+{
+  "email": "captains@gmail.com",
+  "password": "captains@123",
+  "fullName": {
+    "firstname": "Casey",
+    "lastname": "cap"
+  },
+  "vehicle": {
+    "color": "blue",
+    "plateNumber": "ABC123",
+    "capacity": 4,
+    "vehicleType": "car"
+  }
+}
+```
+
+### Example request
+
+```bash
+curl -i -X POST http://localhost:3000/captains/register \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "captains@gmail.com",
+    "password": "captains@123",
+    "fullName": {
+      "firstname": "Casey",
+      "lastname": "cap"
+    },
+    "vehicle": {
+      "color": "blue",
+      "plateNumber": "ABC123",
+      "capacity": 4,
+      "vehicleType": "car"
+    }
+  }'
+```
+
+### Responses
+
+#### `201 Created`
+
+The captain was registered successfully. The response does not include the
+password or its hash.
+
+```json
+{
+  "message": "Captain registered successfully",
+  "token": "<12-hour JWT>",
+  "captain": {
+    "_id": "<captain-id>",
+    "fullName": {
+      "firstname": "Casey",
+      "lastname": "cap"
+    },
+    "email": "captains@gmail.com",
+    "status": "inactive",
+    "vehicle": {
+      "color": "blue",
+      "plateNumber": "ABC123",
+      "capacity": 4,
+      "vehicleType": "car"
+    },
+    "__v": 0
+  }
+}
+```
+
+#### `400 Bad Request`
+
+Validation failures return an `errors` array. A duplicate email returns:
+
+```json
+{
+  "message": "Captain with this email already exists"
+}
+```
+
+Password values are hidden in validation errors.
+
+#### `500 Internal Server Error`
+
+Unexpected database or server errors are passed to Express's default error
+handler; the application does not currently define a custom error response.

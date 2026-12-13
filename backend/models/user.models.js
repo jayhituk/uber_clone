@@ -20,13 +20,14 @@ const userSchema = new mongoose.Schema(
     email: {
         type: String,
         required: true,
-        unique: true
+        unique: true,
+       match: [/^(?=.{6,}$)[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/, 'Email must be a valid email address']
     },
     password: {
         type: String,
         required: true,
         select: false,
-        minlength:[ 6, 'Password must be at least 6 characters long']
+        match: [/^(?=.*[A-Za-z])(?=.*\d)[A-Za-z\d]{6,}$/, 'Password must be at least 6 characters long and contain at least one letter and one number'] 
     },
     socketId: {
         type: String

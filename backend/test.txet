@@ -1,0 +1,20 @@
+{
+    "message": "Captain registered successfully",
+    "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJfaWQiOiI2YjFlNjAyOGY2YjVkMjA3YjJiZDQ4NmYiLCJpYXQiOjE3OTcxNTI4MDgsImV4cCI6MTc5NzE5NjAwOH0.BDxdlsWDFKe7exveBXQkWFTstWl3vyDVCcZDc_tNwDQ",
+    "captain": {
+        "fullName": {
+            "firstname": "captain",
+            "lastname": "cap"
+        },
+        "email": "captains@gmail.com",
+        "status": "inactive",
+        "vehicle": {
+            "color": "red",
+            "plateNumber": "MP 00 xz 0000",
+            "capacity": 2,
+            "vehicleType": "car"
+        },
+        "_id": "6b1e6028f6b5d207b2bd486f",
+        "__v": 0
+    }
+}
