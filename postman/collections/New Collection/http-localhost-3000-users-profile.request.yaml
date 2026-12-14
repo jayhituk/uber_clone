@@ -1,6 +1,0 @@
-$kind: http-request
-name: http://localhost:3000/users/profile
-description: ""
-url: http://localhost:3000/users/profile
-method: GET
-order: 2000

@@ -1,5 +1,0 @@
-name: New Environment
-values:
-  - key: url
-    value: 'http://localhost:3000'
-color: 120
