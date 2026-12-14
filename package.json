@@ -1,0 +1,13 @@
+{
+  "scripts": {
+    "dev": "npm --prefix frontend run dev"
+  },
+  "dependencies": {
+    "@tailwindcss/vite": "^4.3.5"
+  },
+  "devDependencies": {
+    "autoprefixer": "^10.7.1",
+    "postcss": "^8.5.35",
+    "tailwindcss": "^4.3.5"
+  }
+}
