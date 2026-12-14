@@ -1,10 +1,15 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useContext, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { CaptainDataContext } from '../context/CaptainContext'
+import axios from 'axios'
 
 const fieldClassName =
   'mt-2 h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-950 outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-neutral-900 focus:bg-white focus:ring-4 focus:ring-neutral-900/10 sm:h-12 sm:px-4'
 
 const CaptainSignup = () => {
+
+  const navigate = useNavigate()
+
   const [firstname, setFirstname] = useState('')
   const [lastname, setLastname] = useState('')
   
@@ -14,11 +19,11 @@ const CaptainSignup = () => {
   const [platenumber, setPlateNumber] = useState('')
   const [vehicletype, setVehicleType] = useState('')
   const [passengercapacity, setPassengerCapacity] = useState('')
-  const [userData, setUserData] = useState({})
+  const { setCaptain } = useContext(CaptainDataContext)
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
-    setUserData({
+    const captainData = {
       fullName: { firstname, lastname },
       email,
       password,
@@ -28,7 +33,14 @@ const CaptainSignup = () => {
         capacity: Number(passengercapacity),
         vehicleType: vehicletype
       }
-    })
+    }
+    const responce = await axios.post(`${import.meta.env.VITE_BASE_URL}/captains/register`, captainData)
+    if(responce.status === 201){
+      const data = responce.data
+      setCaptain(data.captain)
+      localStorage.setItem('token', data.token)
+      navigate('/CaptainProfile')
+    }
     setEmail('')
     setPassword('')
     setFirstname('')
@@ -266,7 +278,6 @@ const CaptainSignup = () => {
 
                       id="vehicle-type"
                       name="vehicleType"
-                      defaultValue=""
                       required
                       className={`${fieldClassName} appearance-none`}
                     >

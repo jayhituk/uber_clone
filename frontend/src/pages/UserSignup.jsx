@@ -1,5 +1,7 @@
-import{useState} from 'react'
-import { Link } from 'react-router-dom'
+import { useContext, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import axios from 'axios'
+import {UserDataContext} from '../context/UserContext'
 
 
 const UserSignup = () => {
@@ -7,15 +9,24 @@ const UserSignup = () => {
       const [lastname, setLastname] = useState('')
       const [email, setEmail] = useState('')
       const [password, setPassword] = useState('')
-      const [userData, setUserData] = useState({})
-     
-      const handleSubmit = (event) => {
+      const navigate = useNavigate()
+      const { setUser } = useContext(UserDataContext)
+
+      const handleSubmit = async (event) => {
         event.preventDefault()
-        setUserData({
+        const newUser = {
           fullName: { firstname, lastname },
           email,
           password
-        })
+        }
+
+        const responce = await axios.post(`${import.meta.env.VITE_BASE_URL}/users/register`, newUser)
+        if(responce.status === 201){
+            const  data = responce.data
+            setUser(data.user)
+            localStorage.setItem('token', data.token)
+            navigate('/Profile')
+        }
 
         setFirstname('')
         setLastname('')

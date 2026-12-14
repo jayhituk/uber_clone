@@ -1,16 +1,41 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useContext, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import axios from 'axios'
+import { CaptainDataContext } from '../context/CaptainContext'
 
 const CaptainLogin = () => {
     const [email, setEmail] = useState('')
     const [password, setPassword] = useState('')
     const [remember, setRemember] = useState(false)
+    const [isSubmitting, setIsSubmitting] = useState(false)
+    const [error, setError] = useState('')
+    const navigate = useNavigate()
+    const { setCaptain } = useContext(CaptainDataContext)
   
-    const handleSubmit = (event) => {
+    const handleSubmit = async (event) => {
       event.preventDefault()
-      setEmail('')
-      setPassword('')
-  
+      setError('')
+      setIsSubmitting(true)
+
+      try {
+        const response = await axios.post(
+          `${import.meta.env.VITE_BASE_URL}/captains/login`,
+          { email, password }
+        )
+
+        setCaptain(response.data.captain)
+        localStorage.setItem('token', response.data.token)
+        setPassword('')
+        navigate('/CaptainProfile')
+      } catch (requestError) {
+        setError(
+          requestError.response?.data?.message ||
+            requestError.response?.data?.errors?.[0]?.msg ||
+            'Unable to sign in. Please try again.'
+        )
+      } finally {
+        setIsSubmitting(false)
+      }
     }
 
   return (
@@ -65,6 +90,15 @@ const CaptainLogin = () => {
                 Use your registered captain email and password.
               </p>
             </div>
+
+            {error && (
+              <p
+                role="alert"
+                className="mt-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+              >
+                {error}
+              </p>
+            )}
 
             <form className="mt-6 space-y-4 sm:mt-9 sm:space-y-5" onSubmit={handleSubmit}>
               <div>
@@ -126,9 +160,10 @@ const CaptainLogin = () => {
 
               <button
                 type="submit"
+                disabled={isSubmitting}
                 className="inline-flex h-12 w-full items-center justify-center rounded-xl bg-neutral-950 px-5 text-sm font-semibold text-white transition hover:bg-neutral-800 focus:outline-none focus:ring-4 focus:ring-neutral-900/20 active:scale-[0.99]"
               >
-                Sign in as captain
+                {isSubmitting ? 'Signing in...' : 'Sign in as captain'}
               </button>
             </form>
 

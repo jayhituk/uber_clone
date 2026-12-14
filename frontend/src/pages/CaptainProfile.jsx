@@ -1,6 +1,17 @@
+import { useContext } from 'react'
 import { Link } from 'react-router-dom'
+import { CaptainDataContext } from '../context/CaptainContext'
 
 const CaptainProfile = () => {
+  const { captain } = useContext(CaptainDataContext)
+
+  const fullName = [
+    captain?.fullName?.firstname,
+    captain?.fullName?.lastname
+  ]
+    .filter(Boolean)
+    .join(' ') || '—'
+
   return (
     <main className="min-h-screen bg-slate-100 px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
       <div className="mx-auto max-w-6xl">
@@ -14,10 +25,10 @@ const CaptainProfile = () => {
             </span>
           </Link>
           <Link
-            to="/CaptainLogin"
+            to="/CaptainLogout"
             className="rounded-lg px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-white hover:text-slate-950"
           >
-            Captain sign in
+            Sign out
           </Link>
         </header>
 
@@ -34,21 +45,20 @@ const CaptainProfile = () => {
         <div className="grid gap-6 pb-12 lg:grid-cols-[minmax(240px,0.8fr)_2fr]">
           <aside className="rounded-3xl bg-neutral-950 p-7 text-white shadow-lg shadow-slate-900/10 sm:p-9">
             <div className="grid h-16 w-16 place-items-center rounded-2xl bg-white text-2xl font-semibold text-neutral-950">
-              C
+              {fullName === '—' ? 'C' : fullName.charAt(0).toUpperCase()}
             </div>
             <p className="mt-8 text-xs font-semibold uppercase tracking-[0.2em] text-white/50">
               Captain profile
             </p>
-            <h2 className="mt-3 text-2xl font-semibold">Your name</h2>
+            <h2 className="mt-3 text-2xl font-semibold">{fullName}</h2>
             <p className="mt-2 break-all text-sm text-white/65">
-              you@example.com
+              {captain?.email || '—'}
             </p>
             <span className="mt-6 inline-flex rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-medium text-white/75">
-              Profile preview
+              {captain ? 'Captain profile' : 'Profile'}
             </span>
             <p className="mt-6 border-t border-white/10 pt-6 text-sm leading-6 text-white/65">
-              Captain details will appear here when the profile is connected to
-              the backend.
+              Your captain and vehicle information is loaded from your account.
             </p>
           </aside>
 
@@ -69,7 +79,7 @@ const CaptainProfile = () => {
                     Full name
                   </dt>
                   <dd className="mt-2 text-sm font-medium text-slate-900">
-                    Not added yet
+                    {fullName}
                   </dd>
                 </div>
                 <div>
@@ -77,7 +87,7 @@ const CaptainProfile = () => {
                     Email address
                   </dt>
                   <dd className="mt-2 break-all text-sm font-medium text-slate-900">
-                    Not added yet
+                    {captain?.email || '—'}
                   </dd>
                 </div>
                 <div>
@@ -85,7 +95,7 @@ const CaptainProfile = () => {
                     Captain status
                   </dt>
                   <dd className="mt-2 text-sm font-medium text-slate-900">
-                    Not connected
+                    {captain?.status || '—'}
                   </dd>
                 </div>
                 <div>
@@ -114,8 +124,8 @@ const CaptainProfile = () => {
                   <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
                     Vehicle type
                   </dt>
-                  <dd className="mt-2 text-sm font-medium text-slate-900">
-                    Not added yet
+                  <dd className="mt-2 text-sm font-medium capitalize text-slate-900">
+                    {captain?.vehicle?.vehicleType || '—'}
                   </dd>
                 </div>
                 <div>
@@ -123,7 +133,7 @@ const CaptainProfile = () => {
                     Color
                   </dt>
                   <dd className="mt-2 text-sm font-medium text-slate-900">
-                    Not added yet
+                    {captain?.vehicle?.color || '—'}
                   </dd>
                 </div>
                 <div>
@@ -131,7 +141,7 @@ const CaptainProfile = () => {
                     Plate number
                   </dt>
                   <dd className="mt-2 text-sm font-medium text-slate-900">
-                    Not added yet
+                    {captain?.vehicle?.plateNumber || '—'}
                   </dd>
                 </div>
                 <div>
@@ -139,14 +149,14 @@ const CaptainProfile = () => {
                     Passenger capacity
                   </dt>
                   <dd className="mt-2 text-sm font-medium text-slate-900">
-                    Not added yet
+                    {captain?.vehicle?.capacity ?? '—'}
                   </dd>
                 </div>
               </dl>
             </div>
 
             <div className="flex flex-wrap gap-3">
-              <Link
+              {/* <Link
                 to="/CaptainLogin"
                 className="inline-flex h-11 items-center justify-center rounded-xl bg-neutral-950 px-5 text-sm font-semibold text-white transition hover:bg-neutral-800 focus:outline-none focus:ring-4 focus:ring-neutral-900/20"
               >
@@ -157,7 +167,7 @@ const CaptainProfile = () => {
                 className="inline-flex h-11 items-center justify-center rounded-xl border border-slate-200 bg-white px-5 text-sm font-semibold text-slate-800 transition hover:bg-slate-50 focus:outline-none focus:ring-4 focus:ring-slate-900/10"
               >
                 Create captain account
-              </Link>
+              </Link> */}
             </div>
           </section>
         </div>

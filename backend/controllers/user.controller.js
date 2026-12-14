@@ -44,8 +44,12 @@ const userController = {
             }
 
             const { email, password } = req.body;
-            const { user, token } = await userService.loginUser({ 
-                email, password });
+            const loginResult = await userService.loginUser({ email, password });
+            if (!loginResult) {
+                return res.status(401).json({ message: 'Invalid email or password' });
+            }
+
+            const { user, token } = loginResult;
 
             res.cookie('token', token, {
                 httpOnly: true,

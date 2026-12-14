@@ -1,17 +1,40 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useContext, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import axios from 'axios'
+import { UserDataContext } from '../context/UserContext'
 
 const UserLogin = () => {
- const [email, setEmail] = useState('')
-     const [password, setPassword] = useState('')
-     const [remember, setRemember] = useState(false)
-   
-     const handleSubmit = (event) => {
-       event.preventDefault()
-       setEmail('')
-       setPassword('')
-   
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [remember, setRemember] = useState(false)
+  const [error, setError] = useState('')
+
+  const navigate = useNavigate()
+  const { setUser } = useContext(UserDataContext)
+
+  const handleSubmit = async (event) => {
+    event.preventDefault()
+    setError('')
+
+    try {
+      const response = await axios.post(
+        `${import.meta.env.VITE_BASE_URL}/users/login`,
+        { email, password }
+      )
+
+      setUser(response.data.user)
+      localStorage.setItem('token', response.data.token)
+      navigate('/Profile')
+      setEmail('')
+      setPassword('')
+    } catch (requestError) {
+      setError(
+        requestError.response?.data?.message ||
+          'Unable to sign in. Please check your connection and try again.'
+      )
+    }
   }
+
 
   return (
     <main className="min-h-screen bg-slate-100 px-0 py-0 sm:px-6 sm:py-6 lg:px-8">
@@ -65,6 +88,11 @@ const UserLogin = () => {
             </div>
 
             <form className="mt-6 space-y-4 sm:mt-9 sm:space-y-5" onSubmit={handleSubmit}>
+              {error && (
+                <p role="alert" className="text-sm text-red-600">
+                  {error}
+                </p>
+              )}
               <div>
                 <label
                   htmlFor="email"

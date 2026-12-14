@@ -23,11 +23,11 @@ const loginUser = async ({email, password}) => {
     }
     const user = await userModel.findOne({email}).select('+password')
     if(!user){
-        throw new Error('Invalid email or password')
+        return null
     }
     const isMatch = await user.comparePassword(password)
     if(!isMatch){
-        throw new Error('Invalid email or password')
+        return null
     }
     
     const token = user.generateAuthToken()
