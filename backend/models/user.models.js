@@ -30,6 +30,23 @@ const userSchema = new mongoose.Schema(
     },
     socketId: {
         type: String
+    },
+    isVerified: {
+        type: Boolean,
+        default: false
+    },
+    verificationCode: {
+        type: String,
+        select: false
+    },
+    verificationCodeExpires: {
+        type: Date,
+        select: false
+    },
+    verificationAttempts: {
+        type: Number,
+        default: 0,
+        select: false
     }
 })
 

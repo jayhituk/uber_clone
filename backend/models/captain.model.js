@@ -62,6 +62,11 @@ const captainSchema = new mongoose.Schema({
     socketId: {
         type: String
     },
+    currentRide: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Ride',
+        default: null
+    },
     location: {
         lat: {
             type: Number,
@@ -69,6 +74,23 @@ const captainSchema = new mongoose.Schema({
         lng: {
             type: Number,
         }
+    },
+    isVerified: {
+        type: Boolean,
+        default: false
+    },
+    verificationCode: {
+        type: String,
+        select: false
+    },
+    verificationCodeExpires: {
+        type: Date,
+        select: false
+    },
+    verificationAttempts: {
+        type: Number,
+        default: 0,
+        select: false
     }
 })
 

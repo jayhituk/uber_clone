@@ -29,6 +29,12 @@ export const authMiddleware = async (req, res, next) => {
         }
         const decoded = jwt.verify(token, process.env.JWT_SECRET);
         const user = await userModel.findById(decoded._id).select('-password');
+        if (!user) {
+            return res.status(401).json({ message: 'Access denied User not authenticated' });
+        }
+        if (!user.isVerified) {
+            return res.status(403).json({ message: 'Please verify your email first' });
+        }
 
         req.user = user;
         next();
@@ -55,6 +61,9 @@ export const authCaptain = async (req, res, next) => {
         const captain = await captainModel.findById(decoded._id).select('-password');
         if (!captain) {
             return res.status(401).json({ message: 'Access denied Captain not authenticated' });
+        }
+        if (!captain.isVerified) {
+            return res.status(403).json({ message: 'Please verify your email first' });
         }
 
         req.authToken = token;
