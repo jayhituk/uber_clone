@@ -71,7 +71,7 @@ const CaptainLogout = () => {
             {isSubmitting ? 'Signing out...' : 'Sign out'}
           </button>
           <Link
-            to="/CaptainProfile"
+            to="/CaptainLogin_home"
             className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-800"
           >
             Cancel

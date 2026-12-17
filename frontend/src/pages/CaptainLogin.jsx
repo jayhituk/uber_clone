@@ -9,12 +9,14 @@ const CaptainLogin = () => {
     const [remember, setRemember] = useState(false)
     const [isSubmitting, setIsSubmitting] = useState(false)
     const [error, setError] = useState('')
+    const [requiresVerification, setRequiresVerification] = useState(false)
     const navigate = useNavigate()
     const { setCaptain } = useContext(CaptainDataContext)
   
     const handleSubmit = async (event) => {
       event.preventDefault()
       setError('')
+      setRequiresVerification(false)
       setIsSubmitting(true)
 
       try {
@@ -26,8 +28,9 @@ const CaptainLogin = () => {
         setCaptain(response.data.captain)
         localStorage.setItem('token', response.data.token)
         setPassword('')
-        navigate('/CaptainProfile')
+        navigate('/CaptainLogin_home')
       } catch (requestError) {
+        setRequiresVerification(requestError.response?.status === 403)
         setError(
           requestError.response?.data?.message ||
             requestError.response?.data?.errors?.[0]?.msg ||
@@ -92,12 +95,20 @@ const CaptainLogin = () => {
             </div>
 
             {error && (
-              <p
-                role="alert"
-                className="mt-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
-              >
-                {error}
-              </p>
+              <div className="mt-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3">
+                <p role="alert" className="text-sm text-red-800">
+                  {error}
+                </p>
+                {requiresVerification && (
+                  <Link
+                    to="/verify-email/captain"
+                    state={{ email }}
+                    className="mt-2 inline-block text-sm font-semibold text-red-900 underline underline-offset-4"
+                  >
+                    Verify your email
+                  </Link>
+                )}
+              </div>
             )}
 
             <form className="mt-6 space-y-4 sm:mt-9 sm:space-y-5" onSubmit={handleSubmit}>

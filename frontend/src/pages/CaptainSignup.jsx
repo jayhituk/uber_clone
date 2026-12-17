@@ -1,6 +1,5 @@
-import { useContext, useState } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { CaptainDataContext } from '../context/CaptainContext'
 import axios from 'axios'
 
 const fieldClassName =
@@ -19,10 +18,13 @@ const CaptainSignup = () => {
   const [platenumber, setPlateNumber] = useState('')
   const [vehicletype, setVehicleType] = useState('')
   const [passengercapacity, setPassengerCapacity] = useState('')
-  const { setCaptain } = useContext(CaptainDataContext)
+  const [error, setError] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
   const handleSubmit = async (event) => {
     event.preventDefault()
+    setError('')
+    setIsSubmitting(true)
     const captainData = {
       fullName: { firstname, lastname },
       email,
@@ -34,21 +36,39 @@ const CaptainSignup = () => {
         vehicleType: vehicletype
       }
     }
-    const responce = await axios.post(`${import.meta.env.VITE_BASE_URL}/captains/register`, captainData)
-    if(responce.status === 201){
-      const data = responce.data
-      setCaptain(data.captain)
-      localStorage.setItem('token', data.token)
-      navigate('/CaptainProfile')
+    try {
+      await axios.post(`${import.meta.env.VITE_BASE_URL}/captains/register`, captainData)
+      navigate('/verify-email/captain', { state: { email } })
+      setPassword('')
+    } catch (requestError) {
+      if (
+        requestError.response?.status === 503 ||
+        requestError.response?.data?.verificationRequired
+      ) {
+        navigate('/verify-email/captain', {
+          state: {
+            email,
+            notice:
+              requestError.response?.status === 503
+                ? ''
+                : requestError.response?.data?.message,
+            error:
+              requestError.response?.status === 503
+                ? requestError.response?.data?.message
+                : ''
+          }
+        })
+        return
+      }
+
+      setError(
+        requestError.response?.data?.message ||
+          requestError.response?.data?.errors?.[0]?.msg ||
+          'Unable to create your captain account. Please try again.'
+      )
+    } finally {
+      setIsSubmitting(false)
     }
-    setEmail('')
-    setPassword('')
-    setFirstname('')
-    setLastname('')
-    setPlateNumber('')
-    setVehicleColour('')
-    setVehicleType('')
-    setPassengerCapacity('')
 
   }
 
@@ -106,6 +126,11 @@ const CaptainSignup = () => {
             </div>
 
             <form className="mt-6 space-y-4 sm:mt-8 sm:space-y-5" onSubmit={handleSubmit}>
+              {error && (
+                <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+                  {error}
+                </p>
+              )}
               <div className="grid min-w-0 gap-4 sm:grid-cols-2 sm:gap-5">
                 <div>
                   <label
@@ -296,9 +321,10 @@ const CaptainSignup = () => {
 
               <button
                 type="submit"
+                disabled={isSubmitting}
                 className="inline-flex h-12 w-full items-center justify-center rounded-xl bg-neutral-950 px-5 text-sm font-semibold text-white transition hover:bg-neutral-800 focus:outline-none focus:ring-4 focus:ring-neutral-900/20 active:scale-[0.99]"
               >
-                Create captain account
+                {isSubmitting ? 'Creating account...' : 'Create captain account'}
               </button>
             </form>
 

@@ -8,6 +8,7 @@ const UserLogin = () => {
   const [password, setPassword] = useState('')
   const [remember, setRemember] = useState(false)
   const [error, setError] = useState('')
+  const [requiresVerification, setRequiresVerification] = useState(false)
 
   const navigate = useNavigate()
   const { setUser } = useContext(UserDataContext)
@@ -15,6 +16,7 @@ const UserLogin = () => {
   const handleSubmit = async (event) => {
     event.preventDefault()
     setError('')
+    setRequiresVerification(false)
 
     try {
       const response = await axios.post(
@@ -24,10 +26,11 @@ const UserLogin = () => {
 
       setUser(response.data.user)
       localStorage.setItem('token', response.data.token)
-      navigate('/Profile')
+      navigate('/login_home')
       setEmail('')
       setPassword('')
     } catch (requestError) {
+      setRequiresVerification(requestError.response?.status === 403)
       setError(
         requestError.response?.data?.message ||
           'Unable to sign in. Please check your connection and try again.'
@@ -89,9 +92,20 @@ const UserLogin = () => {
 
             <form className="mt-6 space-y-4 sm:mt-9 sm:space-y-5" onSubmit={handleSubmit}>
               {error && (
-                <p role="alert" className="text-sm text-red-600">
-                  {error}
-                </p>
+                <div>
+                  <p role="alert" className="text-sm text-red-600">
+                    {error}
+                  </p>
+                  {requiresVerification && (
+                    <Link
+                      to="/verify-email/user"
+                      state={{ email }}
+                      className="mt-2 inline-block text-sm font-semibold text-slate-900 underline underline-offset-4"
+                    >
+                      Verify your email
+                    </Link>
+                  )}
+                </div>
               )}
               <div>
                 <label
