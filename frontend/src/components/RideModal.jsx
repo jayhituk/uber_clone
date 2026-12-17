@@ -6,7 +6,8 @@ const RideModal = ({
   onClose,
   children,
   fullScreen = false,
-  centeredOnDesktop = false
+  centeredOnDesktop = false,
+  hideCloseButton = false
 }) => {
   const dialogRef = useRef(null)
 
@@ -57,20 +58,22 @@ const RideModal = ({
         <h2 id="ride-modal-title" className="sr-only">
           {title}
         </h2>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label={fullScreen ? 'Back' : 'Close dialog'}
-          className={`absolute z-20 rounded-full p-2 text-neutral-700 transition hover:bg-neutral-100 hover:text-black ${
-            fullScreen ? 'left-4 top-4 bg-white/90 shadow' : 'right-4 top-4'
-          }`}
-        >
-          {fullScreen ? (
-            <ArrowLeft className="h-5 w-5" />
-          ) : (
-            <X className="h-5 w-5" />
-          )}
-        </button>
+        {!hideCloseButton && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={fullScreen ? 'Back' : 'Close dialog'}
+            className={`absolute z-20 rounded-full p-2 text-neutral-700 transition hover:bg-neutral-100 hover:text-black ${
+              fullScreen ? 'left-4 top-4 bg-white/90 shadow' : 'right-4 top-4'
+            }`}
+          >
+            {fullScreen ? (
+              <ArrowLeft className="h-5 w-5" />
+            ) : (
+              <X className="h-5 w-5" />
+            )}
+          </button>
+        )}
         {fullScreen ? children : <div>{children}</div>}
       </div>
     </dialog>

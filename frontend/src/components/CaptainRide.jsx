@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CheckCircle2, Home, Map, Radio } from 'lucide-react'
+import { CheckCircle2, Map, Radio, X } from 'lucide-react'
 import LiveTrackingMap from './LiveTrackingMap'
 
 const CaptainRide = ({
@@ -45,8 +45,8 @@ const CaptainRide = ({
   const handleEndRide = () => {
     if (!routeInfo?.isNearDestination) {
       const distanceText =
-        routeInfo?.distance?.kilometers != null
-          ? `You are about ${routeInfo.distance.kilometers} km away from the dropoff.`
+        routeInfo?.gpsDistanceAwayKm != null && !routeInfo?.isGpsOnRoute
+          ? `Your live GPS is about ${routeInfo.gpsDistanceAwayKm} km from the route.`
           : 'You may not have reached the dropoff yet.'
       if (
         !window.confirm(
@@ -61,102 +61,81 @@ const CaptainRide = ({
 
   if (showFullScreenMap) {
     return (
-      <div className="fixed inset-0 z-50 flex flex-col bg-white text-slate-950">
-        {/* Top bar */}
-        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-neutral-950 px-4 py-3 text-white">
-          <div className="min-w-0">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-emerald-400">
-              Ride in progress
-            </p>
-            <p className="truncate text-sm font-semibold">
-              To {ride.dropoff}
-            </p>
-          </div>
-          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-emerald-300">
-            <Radio className="h-3.5 w-3.5 animate-pulse" />
-            {riderCoords
-              ? 'Rider live'
-              : isTracking
-                ? 'GPS active'
-                : 'Connecting'}
-          </span>
-        </header>
-
-        {/* Full-screen Live Map */}
-        <div className="relative flex min-h-0 flex-1 flex-col">
-          <LiveTrackingMap
-            pickupLocation={ride.pickup}
-            dropoffLocation={ride.dropoff}
-            riderCoords={riderCoords}
-            captainCoords={captainCoords}
-            status={ride.status}
-            heightClass="flex-1 min-h-0"
-            onRouteUpdate={setRouteInfo}
-          />
-        </div>
-
-        {/* Bottom Sheet with Home + End Ride */}
-        <section className="shrink-0 rounded-t-2xl border-t border-slate-200 bg-white px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 shadow-[0_-8px_24px_rgba(0,0,0,0.12)]">
-          <div className="mx-auto max-w-2xl space-y-3">
-            {routeInfo?.isNearDestination && (
-              <p className="flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">
-                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-                Destination reached! Tap End ride to complete this trip.
-              </p>
-            )}
-
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500">
-                  Dropoff destination
+      <div className="fixed inset-0 z-50 flex flex-col bg-[#0b1622] text-white">
+        <LiveTrackingMap
+          pickupLocation={ride.pickup}
+          dropoffLocation={ride.dropoff}
+          riderCoords={riderCoords}
+          captainCoords={captainCoords}
+          status={ride.status}
+          ride={ride}
+          navigationMode
+          onRouteUpdate={setRouteInfo}
+          sheetAlert={
+            <>
+              {routeInfo?.isNearDestination && (
+                <p className="flex items-center justify-center gap-2 rounded-xl bg-emerald-500/20 px-3 py-2 text-xs font-semibold text-emerald-300 ring-1 ring-emerald-500/30">
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  Destination reached! Tap End ride to complete this trip.
                 </p>
-                <p className="mt-0.5 truncate text-sm font-semibold text-slate-950">
+              )}
+              {gpsError && (
+                <p role="alert" className="rounded-lg bg-amber-500/15 px-3 py-2 text-xs text-amber-200">
+                  {gpsError}
+                </p>
+              )}
+              {error && (
+                <p role="alert" className="rounded-lg bg-red-500/15 px-3 py-2 text-xs text-red-200">
+                  {error}
+                </p>
+              )}
+            </>
+          }
+          sheetDetails={
+            <div className="flex items-center justify-between gap-3 rounded-2xl bg-white/5 px-3.5 py-2.5 text-xs ring-1 ring-white/10">
+              <div className="min-w-0">
+                <p className="truncate font-semibold text-white">
                   {ride.dropoff}
                 </p>
-                {routeInfo && (
-                  <p className="mt-0.5 text-xs text-slate-600">
-                    {routeInfo.distance.kilometers} km · about {routeInfo.duration.minutes} min remaining
-                  </p>
-                )}
+                <p className="mt-0.5 flex items-center gap-1.5 text-slate-400">
+                  <Radio className="h-3 w-3 animate-pulse text-emerald-400" />
+                  {riderCoords
+                    ? 'Rider live location connected'
+                    : isTracking
+                      ? 'Sharing captain GPS'
+                      : 'Connecting GPS...'}
+                </p>
               </div>
               <div className="shrink-0 text-right">
-                <p className="text-xs text-slate-500">{ride.rideName}</p>
-                <p className="text-base font-bold text-slate-950">₹{ride.fare}</p>
+                <p className="text-[11px] text-slate-400">{ride.rideName}</p>
+                <p className="text-sm font-bold text-white">₹{ride.fare}</p>
               </div>
             </div>
-
-            {gpsError && (
-              <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                {gpsError}
-              </p>
-            )}
-
-            {error && (
-              <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">
-                {error}
-              </p>
-            )}
-
-            <div className="flex gap-3 pt-1">
+          }
+          sheetActions={{
+            left: (
               <button
                 type="button"
                 onClick={onGoHome}
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-900 transition hover:bg-slate-50"
+                title="Home (keep ride active)"
+                aria-label="Go to Home"
+                className="grid h-12 w-12 place-items-center rounded-full border border-white/15 bg-white/10 text-white transition hover:bg-white/20"
               >
-                <Home className="h-4 w-4" aria-hidden="true" />
-                Home
+                <X className="h-5 w-5" />
               </button>
+            ),
+            right: (
               <button
                 type="button"
                 onClick={handleEndRide}
                 disabled={isActionPending}
-                className="inline-flex flex-[1.4] items-center justify-center rounded-xl bg-emerald-500 px-4 py-3 text-sm font-semibold text-neutral-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-60"
+                className="rounded-full bg-emerald-500 px-5 py-3 text-sm font-semibold text-neutral-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {isActionPending ? 'Ending ride...' : 'End ride'}
+                {isActionPending ? 'Ending...' : 'End ride'}
               </button>
-            </div>
-          </div>
-        </section>
+            )
+          }}
+        />
       </div>
     )
   }
@@ -183,6 +162,7 @@ const CaptainRide = ({
               riderCoords={riderCoords}
               captainCoords={captainCoords}
               status={ride.status}
+              ride={ride}
               heightClass="h-64"
             />
           </div>
@@ -196,7 +176,7 @@ const CaptainRide = ({
                   ? 'Sharing your GPS · Waiting for rider...'
                   : 'Starting live GPS...'}
             </span>
-            <span className="text-white/60">Route to rider</span>
+            <span className="text-white/60">Pickup → Dropoff</span>
           </div>
 
           {gpsError && (
@@ -226,7 +206,7 @@ const CaptainRide = ({
         </div>
         {ride.distance && ride.duration && (
           <p className="border-t border-white/10 pt-3 text-xs text-white/65">
-            Route estimate:{' '}
+            Trip distance:{' '}
             {new Intl.NumberFormat('en-IN', {
               maximumFractionDigits: 1
             }).format(ride.distance.kilometers)}{' '}

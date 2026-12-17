@@ -57,6 +57,32 @@ const toPublicCaptainSummary = (captain) => {
       : null
   }
 }
+const toRad = (deg) => (deg * Math.PI) / 180
+
+const calculateDistanceKm = (a, b) => {
+  if (
+    !Number.isFinite(a?.lat) ||
+    !Number.isFinite(a?.lng) ||
+    !Number.isFinite(b?.lat) ||
+    !Number.isFinite(b?.lng)
+  ) {
+    return null
+  }
+  const R = 6371
+  const dLat = toRad(b.lat - a.lat)
+  const dLng = toRad(b.lng - a.lng)
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2
+  return Number((2 * R * Math.asin(Math.min(1, Math.sqrt(h)))).toFixed(1))
+}
+
+const sortByDistance = (a, b) => {
+  if (a.distanceFromPickupKm == null && b.distanceFromPickupKm == null) return 0
+  if (a.distanceFromPickupKm == null) return 1
+  if (b.distanceFromPickupKm == null) return -1
+  return a.distanceFromPickupKm - b.distanceFromPickupKm
+}
 
 const getFareEstimates = async (pickup, destination) => {
   if (
@@ -68,20 +94,68 @@ const getFareEstimates = async (pickup, destination) => {
     throw httpError('Pickup and dropoff are required.', 400)
   }
 
-  const route = await mapsServices.getDistanceTime(pickup, destination)
-  const rides = Object.entries(rideOptions).map(([name, option]) => ({
-    name,
-    vehicleType: option.vehicleType,
-    ratePerKilometer: option.perKilometer,
-    fare: calculateFare(option, route)
-  }))
+  const [route, activeCaptains] = await Promise.all([
+    mapsServices.getDistanceTime(pickup, destination),
+    captainModel
+      .find({
+        status: 'active',
+        isVerified: true,
+        currentRide: null,
+        'vehicle.vehicleType': { $in: ['bike', 'auto', 'car'] }
+      })
+      .select('fullName vehicle location')
+      .lean()
+  ])
+
+  let pickupCoords = null
+  try {
+    pickupCoords = await mapsServices.getAddressCoordinate(pickup)
+  } catch {
+    pickupCoords = null
+  }
+
+  const allOnlineCaptains = activeCaptains
+    .filter((captain) => captain.vehicle?.vehicleType)
+    .map((captain) => ({
+      ...toPublicCaptainSummary(captain),
+      distanceFromPickupKm: pickupCoords
+        ? calculateDistanceKm(captain.location, pickupCoords)
+        : null
+    }))
+    .sort(sortByDistance)
+
+  const captainsByType = new Map()
+  for (const summary of allOnlineCaptains) {
+    const type = summary.vehicle.vehicleType
+    if (!captainsByType.has(type)) {
+      captainsByType.set(type, [])
+    }
+    captainsByType.get(type).push(summary)
+  }
+
+  const rides = Object.entries(rideOptions).map(([name, option]) => {
+    const matchingCaptains = captainsByType.get(option.vehicleType) || []
+    return {
+      name,
+      vehicleType: option.vehicleType,
+      ratePerKilometer: option.perKilometer,
+      fare: calculateFare(option, route),
+      availableCaptainsCount: matchingCaptains.length,
+      captainPreview: matchingCaptains[0] || null,
+      availableCaptains: matchingCaptains
+    }
+  })
 
   return {
     distance: route.distance,
     duration: route.duration,
+    onlineCaptainsCount: allOnlineCaptains.length,
+    onlineCaptains: allOnlineCaptains,
     rides
   }
 }
+
+
 
 const toPublicRide = (ride) => ({
   id: ride._id.toString(),
@@ -490,6 +564,35 @@ const completeRideByRider = async ({ rideId, riderId }) => {
   return toPublicRide(ride)
 }
 
+const getRiderRideById = async ({ rideId, riderId }) => {
+  const ride = await rideModel.findOne({ _id: rideId, rider: riderId })
+  if (!ride) {
+    throw httpError('Ride not found.', 404)
+  }
+
+  let captainInfo = null
+  let captainLocation = null
+
+  if (ride.captain) {
+    const captain = await captainModel
+      .findById(ride.captain)
+      .select('fullName vehicle location')
+      .lean()
+
+    if (captain) {
+      captainInfo = toPublicCaptainSummary(captain)
+      captainLocation = getValidLocation(captain.location)
+    }
+  }
+
+  return {
+    ride: toPublicRide(ride),
+    captainInfo,
+    captainLocation
+  }
+}
+
+
 export default {
   getFareEstimates,
   createRide,
@@ -498,5 +601,6 @@ export default {
   cancelAcceptedRide,
   verifyRideOtp,
   completeRide,
-  completeRideByRider
+  completeRideByRider,
+  getRiderRideById
 }

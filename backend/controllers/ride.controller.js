@@ -144,7 +144,25 @@ const rideController = {
     } catch (error) {
       return next(error)
     }
-  }
+  },
+  getRiderRideById: async (req, res, next) => {
+    const errors = validationResult(req)
+    if (!errors.isEmpty()) {
+      return res.status(400).json({ errors: errors.array() })
+    }
+
+    try {
+      const data = await rideService.getRiderRideById({
+        rideId: req.params.rideId,
+        riderId: req.user._id
+      })
+
+      return res.status(200).json(data)
+    } catch (error) {
+      return next(error)
+    }
+  },
+
 
 }
 

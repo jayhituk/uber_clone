@@ -49,6 +49,13 @@ router.post(
 )
 
 router.get('/available', authCaptain, rideController.getCaptainRideBoard)
+router.get(
+  '/:rideId',
+  authMiddleware,
+  param('rideId').isMongoId().withMessage('Invalid ride id'),
+  rideController.getRiderRideById
+)
+
 
 router.post(
   '/:rideId/accept',
