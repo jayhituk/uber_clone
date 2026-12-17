@@ -1,6 +1,6 @@
 # Backend API
 
-Express + MongoDB + Socket.io backend for the ride-hailing app, supporting email-verified rider and captain accounts, fare estimation, OpenStreetMap/Photon geocoding, OSRM live road routing, real-time two-way GPS tracking, and live ride status synchronization.
+Express + MongoDB + Socket.io backend for the ride-hailing app, supporting email-verified rider and captain accounts, fare estimation with live online captain availability, OpenStreetMap/Photon geocoding, OSRM live road routing with turn-by-turn steps, real-time two-way GPS tracking, and live ride status synchronization.
 
 ## Run the backend
 
@@ -39,9 +39,10 @@ The app connects to MongoDB during startup and attaches Socket.io to the HTTP se
 | `POST` | `/users/login` | No | Validate credentials and issue a JWT only for verified users. |
 | `POST` | `/users/logout` | Yes | Revoke the presented JWT and clear the cookie. |
 | `GET` | `/users/profile` | Yes | Return the authenticated user's profile. |
-| `GET` | `/rides/estimate?pickup=...&dropoff=...` | No | Calculate estimated fares for each ride option. |
+| `GET` | `/rides/estimate?pickup=...&dropoff=...` | No | Calculate estimated fares and return real online, verified, unassigned captains sorted by distance from pickup. |
 | `POST` | `/rides/create` | User JWT | Create a ride request and return its start code to the rider. |
-| `POST` | `/rides/:rideId/complete-by-rider` | User JWT | Complete an in-progress ride from the rider side and release the captain. |
+| `GET` | `/rides/:rideId` | User JWT | Return a rider's ride along with assigned `captainInfo` and `captainLocation` (initial sync and 3s Socket.io fallback). |
+| `POST` | `/rides/:rideId/complete-by-rider` | User JWT | Complete an in-progress ride from the rider side (`completedBy: "rider"`) and release the captain. |
 | `POST` | `/captains/register` | No | Register a captain and vehicle, then send a verification code. |
 | `POST` | `/captains/verify-email` | No | Verify a six-digit email code and issue a JWT. |
 | `POST` | `/captains/resend-verification` | No | Resend a verification code. |
@@ -56,19 +57,14 @@ The app connects to MongoDB during startup and attaches Socket.io to the HTTP se
 | `GET` | `/maps/autocomplete?input=...` | No | Return Photon/OpenStreetMap address predictions. |
 | `GET` | `/maps/get-coordinates?address=...` | No | Geocode an address to `{ lat, lng }` via Nominatim (with Photon fallback). |
 | `GET` | `/maps/get-distance-time?origin=...&destination=...` | No | Return driving distance and estimated duration. |
-| `GET` | `/maps/get-route?originLat=...&originLng=...&destLat=...&destLng=...` | No | Return live driving distance, duration, and Leaflet `[lat, lng]` road polyline. |
+| `GET` | `/maps/get-route?originLat=...&originLng=...&destLat=...&destLng=...` | No | Return live driving distance, duration, Leaflet `[lat, lng]` road polyline, and turn-by-turn `steps`. |
 | `POST` | `/captains/logout` | Yes | Revoke the presented captain JWT. |
 
-## Fare estimates
+> **Route ordering note:** In `routes/ride.routes.js`, define `GET /rides/:rideId` **after** `GET /rides/estimate` and `GET /rides/available`, otherwise Express will match `/estimate` or `/available` as `:rideId` and reject them with HTTP `400`.
 
-`GET /rides/estimate?pickup=...&dropoff=...` uses the driving distance and
-duration to return fares for bike, auto, and car options. The server uses the
-same calculation when creating a ride, so the saved `ride.fare` is
-server-calculated rather than supplied by the client. Fares are rounded up to
-the next whole rupee. The response includes `distance` (`meters` and
-`kilometers`), `duration` (`seconds` and `minutes`), and the fare for each ride
-option. Created ride records retain the route distance and duration for the
-rider and captain.
+## Fare estimates & live captain availability
+
+`GET /rides/estimate?pickup=...&dropoff=...` uses the driving distance and duration to return fares for bike, auto, and car options. The server uses the same calculation when creating a ride, so the saved `ride.fare` is server-calculated rather than supplied by the client. Fares are rounded up to the next whole rupee. The response includes `distance` (`meters` and `kilometers`), `duration` (`seconds` and `minutes`), and the fare for each ride option. Created ride records retain the route distance and duration for the rider and captain.
 
 Current per-kilometer rates:
 
@@ -80,15 +76,85 @@ Current per-kilometer rates:
 | Premier | ₹5/km |
 | Uber XL | ₹5/km |
 
-Fare is calculated as `ceil(route distance in kilometers × rate)`. No base
-fare, minimum fare, time charge, toll, or waiting fee is currently applied.
+Fare is calculated as `ceil(route distance in kilometers × rate)`. No base fare, minimum fare, time charge, toll, or waiting fee is currently applied.
+
+The response also queries MongoDB for **real online captains** matching `{ status: 'active', isVerified: true, currentRide: null, 'vehicle.vehicleType': { $in: ['bike', 'auto', 'car'] } }`, sorted by distance from the geocoded pickup address (safe public fields only—never `email`, `password`, `socketId`, or raw coordinates):
+
+- Top-level: `onlineCaptainsCount` and `onlineCaptains` (all online matching captains).
+- Per ride option: `availableCaptainsCount`, `captainPreview` (nearest matching captain or `null`), and `availableCaptains` (all matching captains; no hardcoded cap or demo fallback).
+
+Note that `Uber Go`, `Premier`, and `Uber XL` share `vehicleType: "car"`, so a single online car captain appears under each of those options while `onlineCaptainsCount` deduplicates captains.
+
+Example response (`200 OK`):
+
+```json
+{
+  "distance": {
+    "meters": 19110,
+    "kilometers": 19.11
+  },
+  "duration": {
+    "seconds": 1440,
+    "minutes": 24
+  },
+  "onlineCaptainsCount": 1,
+  "onlineCaptains": [
+    {
+      "id": "<captain-id>",
+      "fullName": { "firstname": "Rahul", "lastname": "Verma" },
+      "vehicle": {
+        "color": "red",
+        "plateNumber": "MP 19 ZF 2525",
+        "capacity": 3,
+        "vehicleType": "auto"
+      },
+      "distanceFromPickupKm": 2.4
+    }
+  ],
+  "rides": [
+    {
+      "name": "Auto",
+      "vehicleType": "auto",
+      "ratePerKilometer": 3,
+      "fare": 58,
+      "availableCaptainsCount": 1,
+      "captainPreview": {
+        "id": "<captain-id>",
+        "fullName": { "firstname": "Rahul", "lastname": "Verma" },
+        "vehicle": {
+          "color": "red",
+          "plateNumber": "MP 19 ZF 2525",
+          "capacity": 3,
+          "vehicleType": "auto"
+        },
+        "distanceFromPickupKm": 2.4
+      },
+      "availableCaptains": [
+        {
+          "id": "<captain-id>",
+          "fullName": { "firstname": "Rahul", "lastname": "Verma" },
+          "vehicle": {
+            "color": "red",
+            "plateNumber": "MP 19 ZF 2525",
+            "capacity": 3,
+            "vehicleType": "auto"
+          },
+          "distanceFromPickupKm": 2.4
+        }
+      ]
+    }
+  ]
+}
+```
+
+> **Security note:** `GET /rides/estimate` is currently unauthenticated. For production deployments, consider protecting it with `authMiddleware` or masking vehicle plate numbers until a captain accepts a ride.
 
 ## Address suggestions, geocoding, and live routing
 
 - `GET /maps/autocomplete?input=...` requests address predictions from Photon after the user enters at least three characters (`3`–`200` chars). Suggestions display OpenStreetMap attribution.
 - `GET /maps/get-coordinates?address=...` uses Nominatim to geocode an address (`countrycodes: "in"`). Nominatim requests are queued to stay below one request per second (`1100` ms interval) and cached in memory for 24 hours (up to `1000` entries). If Nominatim fails, returns invalid data, or returns no results, the backend falls back to Photon geocoding automatically and logs detailed failure info (`status`, `code`, `message`). Do not use the public Nominatim service for autocomplete; use Photon for typeahead and review the [Nominatim usage policy](https://operations.osmfoundation.org/policies/nominatim/).
 - `GET /maps/get-distance-time?origin=...&destination=...` geocodes both addresses and requests a driving route from OSRM (`overview: "false"`). It returns `distance` (`meters`, `kilometers`) and `duration` (`seconds`, `minutes`).
-- `GET /maps/get-route?originLat=...&originLng=...&destLat=...&destLng=...` accepts live numeric GPS coordinates directly (skipping geocoding) and calls OSRM with `overview: "full"` and `geometries: "geojson"`. It converts GeoJSON `[lng, lat]` coordinates to Leaflet-ready `[lat, lng]` pairs.
+- `GET /maps/get-route?originLat=...&originLng=...&destLat=...&destLng=...` accepts live numeric GPS coordinates directly (skipping geocoding) and calls OSRM with `overview: "full"`, `geometries: "geojson"`, `steps: true`, and `alternatives: false`. It converts GeoJSON `[lng, lat]` coordinates to Leaflet-ready `[lat, lng]` pairs and formats OSRM maneuvers (`depart`, `turn`, `fork`, `roundabout`, `rotary`, `merge`, `on ramp`, `off ramp`, `new name`, `continue`, `uturn`, `arrive`) into turn-by-turn `steps`.
 
 ### `GET /maps/get-route` query parameters
 
@@ -114,6 +180,22 @@ Example response (`200 OK`):
   "polyline": [
     [12.9767, 77.5901],
     [12.9752, 77.5944]
+  ],
+  "steps": [
+    {
+      "type": "turn",
+      "modifier": "left",
+      "name": "17th Cross",
+      "title": "Turn left",
+      "target": "17th Cross",
+      "distance": 320,
+      "duration": 35,
+      "bearingAfter": 90,
+      "location": {
+        "lat": 12.9752,
+        "lng": 77.5944
+      }
+    }
   ]
 }
 ```
@@ -127,31 +209,15 @@ Protected HTTP endpoints accept the JWT in either of these forms:
 - The `token` cookie set by login.
 - An `Authorization: Bearer <JWT>` request header.
 
-If both are supplied, a non-empty `token` cookie takes precedence over the
-Bearer token. The Bearer scheme is case-insensitive. The middleware trims
-whitespace and removes matching single or double quotes surrounding the token.
+If both are supplied, a non-empty `token` cookie takes precedence over the Bearer token. The Bearer scheme is case-insensitive. The middleware trims whitespace and removes matching single or double quotes surrounding the token.
 
-User tokens expire after one hour; captain tokens expire after 12 hours.
-For protected requests, the middleware checks the token against the blacklist
-before verifying its signature and expiry with `JWT_SECRET`. Missing,
-blacklisted, invalid, or expired tokens are rejected with HTTP `401`. A token
-for an unverified account is rejected with HTTP `403`.
-Blacklist entries are configured to expire after 12 hours.
+User tokens expire after one hour; captain tokens expire after 12 hours. For protected requests, the middleware checks the token against the blacklist before verifying its signature and expiry with `JWT_SECRET`. Missing, blacklisted, invalid, or expired tokens are rejected with HTTP `401`. A token for an unverified account is rejected with HTTP `403`. Blacklist entries are configured to expire after 12 hours.
 
-The user middleware attaches the account to `req.user`. Captain authentication
-attaches the account to `req.captain` and the normalized token to
-`req.authToken`; it also rejects tokens that do not identify an existing
-captain. Database errors are passed to Express's error handler.
+The user middleware attaches the account to `req.user`. Captain authentication attaches the account to `req.captain` and the normalized token to `req.authToken`; it also rejects tokens that do not identify an existing captain. Database errors are passed to Express's error handler.
 
-Registration does not issue a JWT. The email-verification endpoint issues the
-JWT after successful verification. Captain login and verification return a JWT
-in the response body and do not set a cookie. Send the token as
-`Authorization: Bearer <JWT>` to captain profile, status, ride, and logout endpoints.
-Captain authentication also accepts the `token` cookie if a client supplies one.
+Registration does not issue a JWT. The email-verification endpoint issues the JWT after successful verification. Captain login and verification return a JWT in the response body and do not set a cookie. Send the token as `Authorization: Bearer <JWT>` to captain profile, status, ride, and logout endpoints. Captain authentication also accepts the `token` cookie if a client supplies one.
 
-Verification codes expire after five minutes, are stored as keyed hashes, and
-allow five attempts per code. Email delivery requires `RESEND_API_KEY`;
-configure `EMAIL_FROM` to a sender verified with Resend for production use.
+Verification codes expire after five minutes, are stored as keyed hashes, and allow five attempts per code. Email delivery requires `RESEND_API_KEY`; configure `EMAIL_FROM` to a sender verified with Resend for production use.
 
 ## Real-time tracking & Socket.io
 
@@ -210,8 +276,7 @@ Hello World
 
 ## Register a user
 
-Creates an unverified user account, hashes the supplied password, and emails a
-six-digit verification code. No JWT is issued until the email is verified.
+Creates an unverified user account, hashes the supplied password, and emails a six-digit verification code. No JWT is issued until the email is verified.
 
 | Property | Value |
 | --- | --- |
@@ -280,19 +345,15 @@ One or more request fields failed validation. The response contains an `errors` 
 
 #### `409 Conflict`
 
-An account with the email already exists. If it is unverified, the response
-includes `verificationRequired: true`; use the resend-verification endpoint.
+An account with the email already exists. If it is unverified, the response includes `verificationRequired: true`; use the resend-verification endpoint.
 
 #### `500 Internal Server Error`
 
-An unexpected server or database error occurred. A verification email delivery
-failure returns HTTP `503`; an account may already have been created, so use
-the resend-verification endpoint.
+An unexpected server or database error occurred. A verification email delivery failure returns HTTP `503`; an account may already have been created, so use the resend-verification endpoint.
 
 ## Verify a user email
 
-Submit the six-digit code sent to the registered address. A successful
-verification marks the account verified and returns the one-hour JWT.
+Submit the six-digit code sent to the registered address. A successful verification marks the account verified and returns the one-hour JWT.
 
 | Property | Value |
 | --- | --- |
@@ -307,17 +368,13 @@ verification marks the account verified and returns the one-hour JWT.
 }
 ```
 
-An invalid, expired, or exhausted code returns HTTP `400`. Each code expires
-after five minutes and permits five verification attempts.
+An invalid, expired, or exhausted code returns HTTP `400`. Each code expires after five minutes and permits five verification attempts.
 
-To request another code, send `POST /users/resend-verification` with
-`{"email":"taylor.morgan@example.com"}`. The response is intentionally
-generic to avoid disclosing whether an account exists.
+To request another code, send `POST /users/resend-verification` with `{"email":"taylor.morgan@example.com"}`. The response is intentionally generic to avoid disclosing whether an account exists.
 
 ## Log in
 
-Checks the email and password. Only a verified user receives a one-hour JWT,
-which is set in an HTTP-only cookie and included in the JSON response.
+Checks the email and password. Only a verified user receives a one-hour JWT, which is set in an HTTP-only cookie and included in the JSON response.
 
 | Property | Value |
 | --- | --- |
@@ -386,11 +443,7 @@ Returns `200 OK` with `{ "user": { ... } }` (password excluded) or `401 Unauthor
 
 ## Request a ride
 
-An authenticated rider can request one of the listed vehicle types. The
-backend calculates the fare from the selected ride type and returns a
-six-digit start code in this response only. The code is stored as a keyed hash
-and is never returned to captains. It becomes valid when a captain accepts the
-ride and expires 15 minutes later.
+An authenticated rider can request one of the listed vehicle types. The backend calculates the fare from the selected ride type and returns a six-digit start code in this response only. The code is stored as a keyed hash and is never returned to captains. It becomes valid when a captain accepts the ride and expires 15 minutes later.
 
 | Property | Value |
 | --- | --- |
@@ -409,12 +462,25 @@ ride and expires 15 minutes later.
 
 Allowed `rideName` values: `Uber Moto`, `Auto`, `Uber Go`, `Premier`, and `Uber XL`. The `201 Created` response returns `{ message, ride, otp }`. Public `ride` objects include `completedBy` (`null`, `"captain"`, or `"rider"`).
 
+## Get rider ride status
+
+Returns the authenticated rider's ride along with the assigned captain's public summary and last saved GPS coordinates. The frontend calls this on mount and every 3 seconds as a fallback so `accepted`, `in_progress`, and `completed` transitions stay synced if a Socket.io event drops.
+
+| Property | Value |
+| --- | --- |
+| Method | `GET` |
+| Endpoint | `/rides/:rideId` |
+| Authentication | User JWT (`Authorization: Bearer <JWT>` or `token` cookie) |
+
+### Responses
+
+- `200 OK`: `{ "ride": { ... }, "captainInfo": { ... } | null, "captainLocation": { "lat": ..., "lng": ... } | null }`
+- `400 Bad Request`: Invalid MongoDB `rideId`.
+- `404 Not Found`: No matching ride owned by the authenticated rider.
+
 ## Complete a ride as the rider
 
-Once a ride is `in_progress`, either the assigned captain or the rider can end
-it. Ending from the rider side marks the ride `completed` with
-`completedBy: "rider"`, releases the captain (`currentRide: null`), and emits
-`ride-status-update` to both the captain and rider sockets.
+Once a ride is `in_progress`, either the assigned captain or the rider can end it. Ending from the rider side marks the ride `completed` with `completedBy: "rider"`, releases the captain (`currentRide: null`), and emits `ride-status-update` to both the captain and rider sockets.
 
 | Property | Value |
 | --- | --- |
@@ -430,8 +496,7 @@ it. Ending from the rider side marks the ride `completed` with
 
 ## Register a captain
 
-Creates an unverified captain account and vehicle record, hashes the password,
-and emails a six-digit verification code. No JWT is issued until verification.
+Creates an unverified captain account and vehicle record, hashes the password, and emails a six-digit verification code. No JWT is issued until verification.
 
 | Property | Value |
 | --- | --- |
@@ -492,6 +557,10 @@ Expired unverified accepted rides automatically return to `requested` and emit `
 ## Frontend integration notes (local testing)
 
 - Set `VITE_BASE_URL=http://localhost:3000` in `frontend/.env` and install `socket.io-client` and `leaflet` in `frontend`.
+- Optional: set `VITE_CARTO_API_KEY` in `frontend/.env` to use native CARTO Dark Matter tiles during navigation; without it, the map falls back to CSS dark-styled OpenStreetMap tiles.
 - Both the rider and captain portals store their JWT under `localStorage.getItem('token')`. To test live Rider ↔ Captain tracking simultaneously on one machine, open the **Rider** in a normal browser window and the **Captain** in an **Incognito** window.
 - Allow browser Location permission in both windows (or use Chrome DevTools → More tools → **Sensors** → Location override to simulate movement on a laptop).
-- After OTP verification (`in_progress`), both sides display a full-screen live Leaflet map with **`Home`** (minimizes without canceling) and **`End ride`** buttons.
+- When live GPS is more than `20 km` from the route corridor, the navigation screen keeps showing the `Pickup → Dropoff` route, distance, and ETA by default (with a manual toggle to switch to `My GPS → Dropoff`). Arrival detection checks whether live GPS is within `150 m` of dropoff.
+- After OTP verification (`in_progress`), both sides open the dark full-screen navigation map with turn-by-turn banners (from OSRM `steps`), compass/theme/voice/route-preview controls, a `Re-centre` pill, minimize/Home (`×`), and `End ride`.
+- Rider status sync combines Socket.io with a 3-second `GET /rides/:rideId` fallback poll so state transitions (`accepted`, `in_progress`, `completed`) do not get stuck if a socket event drops; Captain polls `GET /rides/available` every 5 seconds.
+- Modular frontend organization uses `src/utils/` (`mapHelpers.js`, `rideBookingHelpers.js`), `src/hooks/` (`useLiveLocation.js`, `useRideSync.js`, `useMapRoutes.js`, `useRideBooking.js`, `useCaptainDashboard.js`), and feature subfolders under `src/components/` (`conformRide/`, `map/`, `requestRide/`, `captain/`, `auth/`, `profile/`).
